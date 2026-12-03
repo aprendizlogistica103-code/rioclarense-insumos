@@ -292,13 +292,14 @@ def commit_draft(id:str,body:VersionInput,user:AUTH,db:DB):
         if not body_m.notes.strip(): raise HTTPException(422,'Informe o motivo ou refer\u00eancia da contagem.')
         delta_new=q-p.stock; delta_reuse=body_m.reuse_quantity-p.reuse_stock; p.initialized=True
     else:
-        if not p.initialized: raise HTTPException(422,'Fa\u00e7a a contagem inicial desse material em Estoque antes do primeiro lan\u00e7amento.')
         if q<=0: raise HTTPException(422,'A quantidade deve ser maior que zero.')
-        if body_m.kind in ('saida','reuso_saida') and not body_m.sector.strip(): raise HTTPException(422,'Informe o setor de destino da sa\u00edda.')
         if body_m.kind=='entrada': delta_new=q
         elif body_m.kind=='saida': delta_new=-q
         elif body_m.kind=='reuso_entrada': delta_reuse=q
         elif body_m.kind=='reuso_saida': delta_reuse=-q
+    # Unconfirmed physical stock: record the movement without inventing a physical balance.
+    if not p.initialized:
+        delta_new=Decimal(0); delta_reuse=Decimal(0)
     if p.stock+delta_new<0 or p.reuse_stock+delta_reuse<0:
         raise HTTPException(409,'Saldo insuficiente. A opera\u00e7\u00e3o n\u00e3o foi gravada; confira o estoque atualizado.')
     p.stock+=delta_new; p.reuse_stock+=delta_reuse
