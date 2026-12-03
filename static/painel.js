@@ -28,7 +28,7 @@ chartHost.innerHTML=DATA.map(material=>{
   const saldo=Object.prototype.hasOwnProperty.call(saldoPorDia,d)?Number(saldoPorDia[d]):null;
   const hin=v.in?Math.max(2,100*v.in/peak):0;
   const hout=v.out?Math.max(2,100*v.out/peak):0;
-  const hs=saldo!==null?Math.max(2,100*saldo/peak):0;
+  const hs=saldo!==null&&saldo>0?Math.max(2,100*saldo/peak):0;
   const tip=esc(material.name)+'&#10;'+dateFmt(d);
   return `<div class="daily-day"><div class="daily-columns"><div class="daily-column in" style="height:${hin}%" data-tip="${tip}&#10;Entradas: ${fmt(v.in)}" tabindex="0" role="img" aria-label="${esc(material.name)}, ${dateFmt(d)}: ${fmt(v.in)} entradas"></div><div class="daily-column out" style="height:${hout}%" data-tip="${tip}&#10;Saídas: ${fmt(v.out)}" tabindex="0" role="img" aria-label="${esc(material.name)}, ${dateFmt(d)}: ${fmt(v.out)} saídas"></div>${saldo!==null?`<div class="daily-column saldo" style="height:${hs}%" data-tip="${tip}&#10;Saldo da planilha: ${fmt(saldo)}" tabindex="0" role="img" aria-label="${esc(material.name)}, ${dateFmt(d)}: saldo ${fmt(saldo)}"></div>`:''}</div><div class="daily-day-label">${String(i+1).padStart(2,'0')}</div></div>`;
  }).join('');
@@ -77,26 +77,8 @@ function makeData(payload){
  }
  return [...grouped.values()];
 }
-let consumptionVersion=0;
-async function drawStock(){
- const version=++consumptionVersion;
- const months=['2026-10','2026-11','2026-12'];
- el('stockPeriod').textContent='Consultando consumo dos três meses...';
- try{
- const results=await Promise.all(months.map(async month=>{
- const [h,o]=await Promise.all([api(`/api/state?source=historico&month=${month}`),api(`/api/state?source=operacao&month=${month}`)]);
- const totals={}; for(const m of [...h.movements,...o.movements]){if(m.kind==='saida'&&!m.reversed&&!m.reversal_of&&m.date?.startsWith(month))totals[m.product_id]=(totals[m.product_id]||0)+Number(m.quantity||0)}return totals;
- }));
- if(version!==consumptionVersion)return;
- const rows=DATA.map(x=>({...x,values:results.map(r=>r[x.id]||0)}));
- const days=months.map(m=>{const [y,n]=m.split('-').map(Number);return Math.max(0,Math.min(new Date(y,n,0).getDate(),Math.floor((new Date(todayLocal()+'T00:00:00Z')-new Date(m+'-01T00:00:00Z'))/86400000)+1))});
- const idx=months.indexOf(loadedMonth);
- el('stockStats').innerHTML=`<div class="stat"><label>Materiais monitorados</label><strong>${fmt(rows.length)}</strong></div><div class="stat"><label>Materiais com consumo no período</label><strong>${fmt(rows.filter(x=>x.values[idx]>0).length)}</strong></div><div class="stat"><label>Dias corridos do período</label><strong>${fmt(days[idx])}</strong></div>`;
- el('stockRows').innerHTML=rows.sort((a,b)=>a.unit.localeCompare(b.unit)||b.values[idx]-a.values[idx]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.unit)}</td>${x.values.map(v=>`<td>${fmt(v)}</td>`).join('')}<td>${days[idx]?fmt(x.values[idx]/days[idx]):'—'}</td></tr>`).join('');
- el('stockPeriod').textContent='Saídas registradas por mês · Média diária do período '+loadedMonth.split('-').reverse().join('/')+' (dias corridos até hoje). Ranking por unidade de medida.';
- }catch(e){if(version===consumptionVersion)el('stockPeriod').textContent='Falha ao consultar consumo: '+friendlyError(e)}
-}
-async function refresh(){if(loading)return;loading=true;el('connection').textContent='Atualizando...';try{const month=el('month').value||'2026-10';const [payload,history]=await Promise.all([api(`/api/state?source=operacao&month=${encodeURIComponent(month)}`),api(`/api/state?source=historico&month=${encodeURIComponent(month)}`)]);payload.movements=[...history.movements.filter(m=>m.date>BASELINE_END),...payload.movements];products=payload.products.filter(p=>PRODUCT_IDS.includes(p.id));DATA=makeData(payload);loadedMonth=month;render();drawDashboards();drawStock();el('connection').textContent='● Conectado ao Neon · atualizado às '+new Date().toLocaleTimeString('pt-BR');el('connection').style.color='#a9d8c6';el('productSelect').innerHTML=products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}catch(e){el('stockPeriod').textContent='Falha na atualização; os dados exibidos podem estar desatualizados.';el('connection').textContent='⚠ '+friendlyError(e);el('connection').style.color='#ffb9b0'}finally{loading=false}}
+
+async function refresh(){if(loading)return;loading=true;el('connection').textContent='Atualizando...';try{const month=el('month').value||'2026-10';const [payload,history]=await Promise.all([api(`/api/state?source=operacao&month=${encodeURIComponent(month)}`),api(`/api/state?source=historico&month=${encodeURIComponent(month)}`)]);payload.movements=[...history.movements.filter(m=>m.date>BASELINE_END),...payload.movements];products=payload.products.filter(p=>PRODUCT_IDS.includes(p.id));DATA=makeData(payload);loadedMonth=month;render();drawDashboards();el('connection').textContent='● Conectado ao Neon · atualizado às '+new Date().toLocaleTimeString('pt-BR');el('connection').style.color='#a9d8c6';el('productSelect').innerHTML=products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}catch(e){el('connection').textContent='⚠ '+friendlyError(e);el('connection').style.color='#ffb9b0'}finally{loading=false}}
 el('month').value='2026-10';el('movementDate').value=todayLocal();
 el('month').addEventListener('change',refresh);el('refresh').addEventListener('click',refresh);
 el('add').addEventListener('click',()=>{el('movementError').textContent='';el('movementForm').reset();el('movementDate').value=todayLocal();el('movementDialog').showModal()});
