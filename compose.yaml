@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Execute scripts/configurar.py}
+      APP_DB_PASSWORD: ${DB_PASSWORD:?Execute scripts/configurar.py}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d insumos"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://insumos:${DB_PASSWORD}@db:5432/insumos
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Execute scripts/configurar.py}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrador}
+      ADMIN_PASSWORD_B64: ${ADMIN_PASSWORD_B64:?Execute scripts/configurar.py}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8000}
+      BACKUP_DIR: /backups
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./backups:/backups:ro
+    depends_on:
+      db:
+        condition: service_healthy
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGDATABASE: insumos
+      PGUSER: insumos
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./scripts/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    command: ["sh", "/backup.sh"]
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  postgres_data:

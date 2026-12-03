@@ -1,0 +1,7 @@
+Production JS login via real API: OK
+Inventory commit and stock: OK
+Autosaved draft restored in new browser page from database: OK
+Second independent authenticated client sees same stock: OK
+Network failure preserves unsent state; reconnect autosaves: OK
+No localStorage available warning: OK
+Browser JS errors: 0

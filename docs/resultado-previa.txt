@@ -1,0 +1,3 @@
+Statistics ['R$\xa011.481,30', '8', '29', '—']
+All 9 pages OK
+Mobile width OK, errors: []
